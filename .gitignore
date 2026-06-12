@@ -1,0 +1,7 @@
+.claude/worktrees/
+tui/target/
+shots/
+.claude/settings.local.json
+*.keystore
+*.jks
+key.properties

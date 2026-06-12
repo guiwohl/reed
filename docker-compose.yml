@@ -1,0 +1,34 @@
+services:
+  mobile:
+    build:
+      context: mobile
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+    image: reed-mobile
+    working_dir: /workspace/mobile
+    volumes:
+      - .:/workspace
+      - pub-cache:/home/reed/.pub-cache
+      - gradle-cache:/home/reed/.gradle
+    tty: true
+    stdin_open: true
+
+  tui:
+    build:
+      context: tui
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+    image: reed-tui
+    working_dir: /workspace/tui
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+    tty: true
+    stdin_open: true
+
+volumes:
+  pub-cache:
+  gradle-cache:
+  cargo-registry:

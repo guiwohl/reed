@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+APK_DEBUG="mobile/build/app/outputs/flutter-apk/app-debug.apk"
+
+m() { docker compose run --rm mobile "$@"; }
+t() { docker compose run --rm tui "$@"; }
+
+usage() {
+  cat <<'EOF'
+reed — RSVP reader. Everything runs in Docker; only adb runs on the host.
+
+Setup
+  init                     build images, scaffold mobile + tui if missing
+  images                   (re)build both Docker images
+
+Mobile (Flutter)
+  mobile apk [--release]   build the APK
+  mobile install           adb install the debug APK (host, USB)
+  mobile go                apk + install
+  mobile shot [name]       adb screencap from the device into shots/
+  mobile test [args]       flutter test
+  mobile analyze           dart analyze
+  mobile format            dart format .
+  mobile pub [args]        flutter pub (default: get)
+  mobile doctor            flutter doctor
+  mobile clean             flutter clean
+  mobile sh                bash inside the mobile container
+
+TUI (Rust + ratatui)
+  tui run [args]           cargo run (interactive, inside the container)
+  tui build [--release]    cargo build
+  tui test [args]          cargo test
+  tui clippy               cargo clippy -- -D warnings
+  tui fmt                  cargo fmt
+  tui sh                   bash inside the tui container
+
+Device (host-side)
+  devices                  adb devices
+  logs                     adb logcat filtered to the app
+EOF
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  init)
+    docker compose build
+    if [ ! -f mobile/pubspec.yaml ]; then
+      m flutter create --org com.reed --project-name reed .
+    fi
+    m flutter pub get
+    if [ ! -f tui/Cargo.toml ]; then
+      t cargo init --name reed
+    fi
+    ;;
+  images) docker compose build ;;
+  mobile)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      apk)
+        if [ "${1:-}" = "--release" ]; then m flutter build apk --release
+        else m flutter build apk --debug; fi
+        ;;
+      install) adb install -r "$APK_DEBUG" ;;
+      go)      "$0" mobile apk && "$0" mobile install ;;
+      shot)
+        mkdir -p shots
+        f="shots/${1:-shot-$(date +%Y%m%d-%H%M%S)}.png"
+        adb exec-out screencap -p > "$f"
+        echo "$f"
+        ;;
+      test)    m flutter test "$@" ;;
+      analyze) m dart analyze ;;
+      format)  m dart format . ;;
+      pub)     m flutter pub "${@:-get}" ;;
+      doctor)  m flutter doctor ;;
+      clean)   m flutter clean ;;
+      sh)      m bash ;;
+      *) usage; exit 1 ;;
+    esac
+    ;;
+  tui)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      run)    t cargo run "$@" ;;
+      build)
+        if [ "${1:-}" = "--release" ]; then t cargo build --release
+        else t cargo build; fi
+        ;;
+      test)   t cargo test "$@" ;;
+      clippy) t cargo clippy -- -D warnings ;;
+      fmt)    t cargo fmt ;;
+      sh)     t bash ;;
+      *) usage; exit 1 ;;
+    esac
+    ;;
+  devices) adb devices ;;
+  logs)    adb logcat --pid="$(adb shell pidof -s com.reed.reed | tr -d '\r')" ;;
+  ""|help|-h|--help) usage ;;
+  *) echo "unknown command: $cmd"; usage; exit 1 ;;
+esac
